@@ -1,0 +1,1364 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expense Tracker</title>
+    <link rel="stylesheet" href="/static/blue-theme.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- Sidebar Navigation -->
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <i class="fas fa-chart-line"></i>
+                <span>ExpenseTracker</span>
+            </div>
+            <button class="sidebar-toggle" id="sidebarToggle">
+                <i class="fas fa-bars"></i>
+            </button>
+        </div>
+        
+        <nav class="sidebar-nav">
+            <ul>
+                <li>
+                    <a href="{{ url_for('dashboard') }}" class="nav-link active">
+                        <i class="fas fa-tachometer-alt"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#add-expense" class="nav-link" onclick="scrollToSection('form-section')">
+                        <i class="fas fa-plus-circle"></i>
+                        <span>Add Expense</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#view-expenses" class="nav-link" onclick="scrollToSection('transactions-section')">
+                        <i class="fas fa-list"></i>
+                        <span>View Expenses</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ url_for('chart') }}" class="nav-link">
+                        <i class="fas fa-chart-pie"></i>
+                        <span>Charts</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="#filters" class="nav-link" onclick="scrollToSection('filters-section')">
+                        <i class="fas fa-filter"></i>
+                        <span>Filters</span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+        
+        <div class="sidebar-footer">
+            <div class="user-info">
+                <i class="fas fa-user-circle"></i>
+                <span>{{ session.username if 'username' in session else 'User' }}</span>
+            </div>
+            <a href="{{ url_for('logout') }}" class="logout-btn">
+                <i class="fas fa-sign-out-alt"></i>
+                <span>Logout</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content" id="mainContent">
+        <!-- Mobile Header -->
+        <header class="mobile-header">
+            <button class="mobile-menu-toggle" id="mobileMenuToggle">
+                <i class="fas fa-bars"></i>
+            </button>
+            <h1>Expense Tracker</h1>
+            <div class="header-actions">
+            </div>
+        </header>
+
+        <div class="content-wrapper">
+        <!-- Dashboard Section -->
+        <section class="dashboard-section">
+            <div class="dashboard-header">
+                <h2>Dashboard</h2>
+                <p>Complete overview of your expenses</p>
+            </div>
+            
+            <!-- Metrics Cards -->
+            <div class="metrics-grid">
+                <div class="metric-card total-expenses">
+                    <div class="metric-icon">
+                        <i class="fas fa-dollar-sign"></i>
+                    </div>
+                    <div class="metric-content">
+                        <h3>Total Expenses</h3>
+                        <p class="metric-value">${{ "%.2f"|format(dashboard.total_expenses) }}</p>
+                        <p class="metric-label">All time expenses</p>
+                    </div>
+                </div>
+                
+                <div class="metric-card monthly-total">
+                    <div class="metric-icon">
+                        <i class="fas fa-calendar-alt"></i>
+                    </div>
+                    <div class="metric-content">
+                        <h3>Monthly Total</h3>
+                        <p class="metric-value">${{ "%.2f"|format(dashboard.monthly_total) }}</p>
+                        <p class="metric-label">This month</p>
+                    </div>
+                </div>
+                
+                <div class="metric-card today-expense">
+                    <div class="metric-icon">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                    <div class="metric-content">
+                        <h3>Today's Expense</h3>
+                        <p class="metric-value">${{ "%.2f"|format(dashboard.today_expense) }}</p>
+                        <p class="metric-label">Today</p>
+                    </div>
+                </div>
+                
+                <div class="metric-card highest-category">
+                    <div class="metric-icon">
+                        <i class="fas fa-chart-pie"></i>
+                    </div>
+                    <div class="metric-content">
+                        <h3>Highest Category</h3>
+                        <p class="metric-value">{{ dashboard.highest_category[0] }}</p>
+                        <p class="metric-label">${{ "%.2f"|format(dashboard.highest_category[1]) }}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Charts Row -->
+            <div class="charts-row">
+                <!-- Monthly Bar Chart -->
+                <div class="chart-container">
+                    <h3>Monthly Trend</h3>
+                    <canvas id="monthlyChart" 
+                            data-months="{{ dashboard.month_names | tojson | safe }}"
+                            data-data="{{ dashboard.monthly_data | tojson | safe }}"></canvas>
+                </div>
+                
+                <!-- Category Pie Chart -->
+                <div class="chart-container">
+                    <h3>Category Distribution</h3>
+                    <canvas id="categoryChart" 
+                            data-categories="{{ dashboard.category_names | tojson | safe }}"
+                            data-amounts="{{ dashboard.category_amounts | tojson | safe }}"></canvas>
+                </div>
+            </div>
+            
+            <!-- Category Summary -->
+            <div class="category-summary">
+                <h3>Category-wise Summary</h3>
+                <div class="category-list">
+                    {% for category, amount in dashboard.category_summary %}
+                    <div class="category-item">
+                        <span class="category-name">{{ category }}</span>
+                        <span class="category-amount">${{ "%.2f"|format(amount) }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <!-- Add Expense Form Section -->
+        <section class="form-section" id="form-section">
+            <div class="section-header">
+                <h2>Add Expense</h2>
+                <p>Record your expenses</p>
+            </div>
+            
+            <form action="/add" method="POST" class="expense-form">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="type">Type</label>
+                        <select id="type" name="type" required>
+                            <option value="Expense">Expense</option>
+                            <option value="Income">Income</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="category">Category</label>
+                        <select id="category" name="category" required>
+                            <option value="">Select Category</option>
+                            <option value="Food">🍔 Food</option>
+                            <option value="Transport">🚗 Transport</option>
+                            <option value="Shopping">🛍️ Shopping</option>
+                            <option value="Entertainment">🎬 Entertainment</option>
+                            <option value="Bills">📄 Bills</option>
+                            <option value="Healthcare">🏥 Healthcare</option>
+                            <option value="Education">📚 Education</option>
+                            <option value="Other">📦 Other</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="amount">Amount ($)</label>
+                        <input type="number" id="amount" name="amount" step="0.01" min="0" required placeholder="0.00">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="date">Date</label>
+                        <input type="date" id="date" name="date" required>
+                    </div>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="payment_mode">Payment Mode</label>
+                        <select id="payment_mode" name="payment_mode">
+                            <option value="">Select Payment Mode</option>
+                            <option value="Cash">💵 Cash</option>
+                            <option value="Credit Card">� Credit Card</option>
+                            <option value="Debit Card">💳 Debit Card</option>
+                            <option value="UPI">📱 UPI</option>
+                            <option value="Net Banking">🏦 Net Banking</option>
+                            <option value="Other">📦 Other</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="description">Description</label>
+                        <input type="text" id="description" name="description" placeholder="Add notes...">
+                    </div>
+                </div>
+                
+                <button type="submit" class="btn-primary">
+                    <i class="fas fa-plus"></i>
+                    Add Expense
+                </button>
+            </form>
+        </section>
+
+        <!-- Filters Section -->
+        <section class="filters-section" id="filters-section">
+            <div class="section-header">
+                <h2>Filters & Search</h2>
+                <button class="btn-secondary btn-sm" onclick="clearFilters()">Clear All</button>
+            </div>
+            
+            <form id="filterForm" class="filters-form">
+                <div class="filters-row">
+                    <!-- Date Range Filter -->
+                    <div class="filter-group">
+                        <label for="dateFrom">From Date</label>
+                        <input type="date" id="dateFrom" name="dateFrom">
+                    </div>
+                    
+                    <div class="filter-group">
+                        <label for="dateTo">To Date</label>
+                        <input type="date" id="dateTo" name="dateTo">
+                    </div>
+                    
+                    <!-- Category Filter -->
+                    <div class="filter-group">
+                        <label for="categoryFilter">Category</label>
+                        <select id="categoryFilter" name="category">
+                            <option value="">All Categories</option>
+                            <option value="Food">Food</option>
+                            <option value="Transport">Transport</option>
+                            <option value="Shopping">Shopping</option>
+                            <option value="Entertainment">Entertainment</option>
+                            <option value="Bills">Bills</option>
+                            <option value="Healthcare">Healthcare</option>
+                            <option value="Education">Education</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Payment Mode Filter -->
+                    <div class="filter-group">
+                        <label for="paymentModeFilter">Payment Mode</label>
+                        <select id="paymentModeFilter" name="paymentMode">
+                            <option value="">All Payment Modes</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Credit Card">Credit Card</option>
+                            <option value="Debit Card">Debit Card</option>
+                            <option value="UPI">UPI</option>
+                            <option value="Net Banking">Net Banking</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="filters-row">
+                    <!-- Monthly Dropdown Filter -->
+                    <div class="filter-group">
+                        <label for="monthFilter">Month</label>
+                        <select id="monthFilter" name="month">
+                            <option value="">All Months</option>
+                            <option value="01">January</option>
+                            <option value="02">February</option>
+                            <option value="03">March</option>
+                            <option value="04">April</option>
+                            <option value="05">May</option>
+                            <option value="06">June</option>
+                            <option value="07">July</option>
+                            <option value="08">August</option>
+                            <option value="09">September</option>
+                            <option value="10">October</option>
+                            <option value="11">November</option>
+                            <option value="12">December</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Year Filter -->
+                    <div class="filter-group">
+                        <label for="yearFilter">Year</label>
+                        <select id="yearFilter" name="year">
+                            <option value="">All Years</option>
+                            {% for year in years %}
+                            <option value="{{ year }}">{{ year }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <!-- Search Filter -->
+                    <div class="filter-group">
+                        <label for="searchFilter">Search</label>
+                        <input type="text" id="searchFilter" name="search" placeholder="Search by description...">
+                    </div>
+                    
+                    <!-- Apply Filters Button -->
+                    <div class="filter-group">
+                        <label>&nbsp;</label>
+                        <button type="submit" class="btn-primary">Apply Filters</button>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <!-- Transactions Section -->
+        <section class="transactions-section" id="transactions-section">
+            <div class="section-header">
+                <h2>View Expenses</h2>
+                <div class="view-toggle">
+                    <button class="toggle-btn active" onclick="toggleView('table')">
+                        <i class="fas fa-table"></i> Table
+                    </button>
+                    <button class="toggle-btn" onclick="toggleView('card')">
+                        <i class="fas fa-th-large"></i> Cards
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Table View -->
+            <div id="tableView" class="table-view">
+                {% if data %}
+                <table class="expense-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Category</th>
+                            <th>Description</th>
+                            <th>Payment Mode</th>
+                            <th>Amount</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in data %}
+                        <tr onclick="openViewModal({{ row[0] }})">
+                            <td>{{ row[5] }}</td>
+                            <td>
+                                <span class="expense-type {{ row[2].lower() }}">
+                                    {{ row[2] }}
+                                </span>
+                            </td>
+                            <td>{{ row[3] }}</td>
+                            <td>{{ row[6] or '-' }}</td>
+                            <td>{{ row[7] or '-' }}</td>
+                            <td>${{ "%.2f"|format(row[4]) }}</td>
+                            <td onclick="event.stopPropagation()">
+                                <button class="action-btn view" onclick="openViewModal({{ row[0] }})">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                                <button class="action-btn edit" onclick="openEditModal({{ row[0] }})">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="action-btn delete" onclick="deleteExpense({{ row[0] }})">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="no-data">
+                    <i class="fas fa-inbox"></i>
+                    <p>No expenses found. Add your first expense to get started!</p>
+                </div>
+                {% endif %}
+            </div>
+            
+            <!-- Card View -->
+            <div id="cardView" class="expense-cards" style="display: none;">
+                {% if data %}
+                {% for row in data %}
+                <div class="expense-card" onclick="openViewModal({{ row[0] }})">
+                    <div class="expense-card-header">
+                        <div class="expense-amount">${{ "%.2f"|format(row[4]) }}</div>
+                        <span class="expense-type {{ row[2].lower() }}">
+                            {{ row[2] }}
+                        </span>
+                    </div>
+                    <div class="expense-details">
+                        <div class="expense-category">{{ row[3] }}</div>
+                        <div class="expense-description">{{ row[6] or 'No description' }}</div>
+                    </div>
+                    <div class="expense-meta">
+                        <span>{{ row[5] }}</span>
+                        <span>{{ row[7] or 'N/A' }}</span>
+                    </div>
+                    <div class="expense-actions" onclick="event.stopPropagation()">
+                        <button class="action-btn view" onclick="openViewModal({{ row[0] }})">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        <button class="action-btn edit" onclick="openEditModal({{ row[0] }})">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button class="action-btn delete" onclick="deleteExpense({{ row[0] }})">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+                {% else %}
+                <div class="no-data">
+                    <i class="fas fa-inbox"></i>
+                    <p>No expenses found. Add your first expense to get started!</p>
+                </div>
+                {% endif %}
+            </div>
+        </section>
+        
+        <!-- Toast Container -->
+        <div class="toast-container" id="toastContainer"></div>
+    </div>
+
+    <!-- View Expense Modal -->
+    <div id="viewModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Expense Details</h3>
+                <span class="close" onclick="closeViewModal()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <label>Type:</label>
+                        <span id="viewType"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Category:</label>
+                        <span id="viewCategory"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Amount:</label>
+                        <span id="viewAmount" class="amount-display"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Date:</label>
+                        <span id="viewDate"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Payment Mode:</label>
+                        <span id="viewPaymentMode"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Description:</label>
+                        <span id="viewDescription"></span>
+                    </div>
+                </div>
+                <div class="view-actions">
+                    <button class="btn-secondary" onclick="closeViewModal()">Close</button>
+                    <button class="btn-primary" onclick="editFromView()">Edit Expense</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Expense Modal -->
+    <div id="editModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Edit Expense</h3>
+                <span class="close" onclick="closeEditModal()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <form id="editForm" action="/edit/0" method="POST">
+                    <div class="form-group">
+                        <label for="editType">Type</label>
+                        <select name="type" id="editType" required>
+                            <option value="Income">Income</option>
+                            <option value="Expense">Expense</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editCategory">Category</label>
+                        <select name="category" id="editCategory" required>
+                            <option value="Food">Food</option>
+                            <option value="Transport">Transport</option>
+                            <option value="Shopping">Shopping</option>
+                            <option value="Entertainment">Entertainment</option>
+                            <option value="Bills">Bills</option>
+                            <option value="Healthcare">Healthcare</option>
+                            <option value="Education">Education</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editAmount">Amount ($)</label>
+                        <input type="number" name="amount" id="editAmount" step="0.01" min="0" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editDate">Date</label>
+                        <input type="date" name="date" id="editDate" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editPaymentMode">Payment Mode</label>
+                        <select name="payment_mode" id="editPaymentMode">
+                            <option value="">Select Payment Mode</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Credit Card">Credit Card</option>
+                            <option value="Debit Card">Debit Card</option>
+                            <option value="UPI">UPI</option>
+                            <option value="Net Banking">Net Banking</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editDescription">Description / Notes</label>
+                        <textarea name="description" id="editDescription" placeholder="Add any notes or description..." rows="3"></textarea>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="button" class="btn-secondary" onclick="closeEditModal()">Cancel</button>
+                        <button type="submit" class="btn-primary">Update Expense</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Template -->
+    <div class="toast" id="toastTemplate">
+        <div class="toast-icon">
+            <i class="fas fa-check-circle"></i>
+        </div>
+        <div class="toast-content">
+            <div class="toast-title">Success</div>
+            <div class="toast-message">Operation completed successfully</div>
+        </div>
+        <button class="toast-close">
+            <i class="fas fa-times"></i>
+        </button>
+    </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="category">Category *</label>
+                                <select name="category" id="category" required>
+                                    <option value="">Select category</option>
+                                    <option value="Food">Food</option>
+                                    <option value="Travel">Travel</option>
+                                    <option value="Bills">Bills</option>
+                                    <option value="Shopping">Shopping</option>
+                                    <option value="Entertainment">Entertainment</option>
+                                    <option value="Health">Health</option>
+                                    <option value="Others">Others</option>
+                                </select>
+                                <span class="error-message" id="categoryError"></span>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label for="date">Date *</label>
+                                <input type="date" name="date" id="date" required>
+                                <span class="error-message" id="dateError"></span>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="payment_mode">Payment Mode</label>
+                                <select name="payment_mode" id="payment_mode">
+                                    <option value="">Select payment mode</option>
+                                    <option value="Cash">Cash</option>
+                                    <option value="UPI">UPI</option>
+                                    <option value="Credit Card">Credit Card</option>
+                                    <option value="Debit Card">Debit Card</option>
+                                    <option value="Net Banking">Net Banking</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="description">Description / Notes</label>
+                            <textarea name="description" id="description" placeholder="Add any notes or description..." rows="3"></textarea>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn-primary">Add Expense</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <section class="transactions-section">
+                <div class="card">
+                    <div class="section-header">
+                        <h2>📋 View All Expenses</h2>
+                        <div class="view-toggle">
+                            <button class="toggle-btn active" onclick="toggleView('table')" id="tableViewBtn">
+                                📊 Table View
+                            </button>
+                            <button class="toggle-btn" onclick="toggleView('card')" id="cardViewBtn">
+                                🎴 Card View
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Table View -->
+                    <div id="tableView" class="view-container">
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Type</th>
+                                        <th>Category</th>
+                                        <th>Amount</th>
+                                        <th>Date</th>
+                                        <th>Payment Mode</th>
+                                        <th>Description</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for row in data %}
+                                    <tr>
+                                        <td>{{ row[1] }}</td>
+                                        <td>{{ row[2] }}</td>
+                                        <td>${{ row[3] }}</td>
+                                        <td>{{ row[4] }}</td>
+                                        <td>{{ row[6] or '-' }}</td>
+                                        <td>{{ row[5] or '-' }}</td>
+                                        <td>
+                                            <button class="btn-view" onclick="openViewModal('{{ row[0] }}')">View</button>
+                                            <button class="btn-edit" onclick="openEditModal('{{ row[0] }}')">Edit</button>
+                                            <button class="btn-delete" onclick="deleteExpense('{{ row[0] }}')">Delete</button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    
+                    <!-- Card View -->
+                    <div id="cardView" class="view-container" style="display: none;">
+                        <div class="cards-grid">
+                            {% for row in data %}
+                            <div class="expense-card">
+                                <div class="card-header">
+                                    <span class="card-type {{ 'income' if row[1] == 'Income' else 'expense' }}">
+                                        {{ row[1] }}
+                                    </span>
+                                    <span class="card-amount">${{ row[3] }}</span>
+                                </div>
+                                <div class="card-body">
+                                    <div class="card-detail">
+                                        <span class="detail-label">Category:</span>
+                                        <span class="detail-value">{{ row[2] }}</span>
+                                    </div>
+                                    <div class="card-detail">
+                                        <span class="detail-label">Date:</span>
+                                        <span class="detail-value">{{ row[4] }}</span>
+                                    </div>
+                                    <div class="card-detail">
+                                        <span class="detail-label">Payment:</span>
+                                        <span class="detail-value">{{ row[6] or '-' }}</span>
+                                    </div>
+                                    {% if row[5] %}
+                                    <div class="card-description">
+                                        <span class="detail-label">Notes:</span>
+                                        <p>{{ row[5] }}</p>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                <div class="card-actions">
+                                    <button class="btn-view" onclick="openViewModal('{{ row[0] }}')">View</button>
+                                    <button class="btn-edit" onclick="openEditModal('{{ row[0] }}')">Edit</button>
+                                    <button class="btn-delete" onclick="deleteExpense('{{ row[0] }}')">Delete</button>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <a href="/chart" class="btn-secondary">View Expense Chart</a>
+        </footer>
+        
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-messages">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+    </div>
+
+    <!-- View Expense Modal -->
+    <div id="viewModal" class="modal">
+        <div class="modal-content view-modal">
+            <div class="modal-header">
+                <h3>Expense Details</h3>
+                <span class="close" onclick="closeViewModal()">&times;</span>
+            </div>
+            <div class="view-content">
+                <div class="detail-grid">
+                    <div class="detail-item">
+                        <label>Type:</label>
+                        <span id="viewType"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Category:</label>
+                        <span id="viewCategory"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Amount:</label>
+                        <span id="viewAmount" class="amount-display"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Date:</label>
+                        <span id="viewDate"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Payment Mode:</label>
+                        <span id="viewPaymentMode"></span>
+                    </div>
+                    <div class="detail-item full-width">
+                        <label>Description:</label>
+                        <p id="viewDescription"></p>
+                    </div>
+                </div>
+                <div class="view-actions">
+                    <button class="btn-secondary" onclick="closeViewModal()">Back</button>
+                    <button class="btn-edit" onclick="editFromView()">Edit</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Modal -->
+    <div id="editModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Edit Expense</h3>
+                <span class="close" onclick="closeEditModal()">&times;</span>
+            </div>
+            <form id="editForm" method="POST">
+                <input type="hidden" name="expense_id" id="editExpenseId">
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="editType">Type *</label>
+                        <select name="type" id="editType" required>
+                            <option value="Income">Income</option>
+                            <option value="Expense">Expense</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editAmount">Amount *</label>
+                        <input type="number" step="0.01" name="amount" id="editAmount" placeholder="Enter amount" required>
+                        <span class="error-message" id="editAmountError"></span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="editCategory">Category *</label>
+                        <select name="category" id="editCategory" required>
+                            <option value="">Select category</option>
+                            <option value="Food">Food</option>
+                            <option value="Travel">Travel</option>
+                            <option value="Bills">Bills</option>
+                            <option value="Shopping">Shopping</option>
+                            <option value="Entertainment">Entertainment</option>
+                            <option value="Health">Health</option>
+                            <option value="Others">Others</option>
+                        </select>
+                        <span class="error-message" id="editCategoryError"></span>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editDate">Date *</label>
+                        <input type="date" name="date" id="editDate" required>
+                        <span class="error-message" id="editDateError"></span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="editPaymentMode">Payment Mode</label>
+                        <select name="payment_mode" id="editPaymentMode">
+                            <option value="">Select payment mode</option>
+                            <option value="Cash">Cash</option>
+                            <option value="UPI">UPI</option>
+                            <option value="Credit Card">Credit Card</option>
+                            <option value="Debit Card">Debit Card</option>
+                            <option value="Net Banking">Net Banking</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="editDescription">Description / Notes</label>
+                    <textarea name="description" id="editDescription" placeholder="Add any notes or description..." rows="3"></textarea>
+                </div>
+
+                <div class="form-actions">
+                    <button type="button" class="btn-secondary" onclick="closeEditModal()">Cancel</button>
+                    <button type="submit" class="btn-primary">Update Expense</button>
+                </div>
+            </form>
+        </div>
+        
+        <!-- Toast Container -->
+        <div class="toast-container" id="toastContainer"></div>
+    </div>
+
+    <!-- Toast Notification Template -->
+    <div class="toast" id="toastTemplate">
+        <div class="toast-icon">
+            <i class="fas fa-check-circle"></i>
+        </div>
+        <div class="toast-content">
+            <div class="toast-title">Success</div>
+            <div class="toast-message">Operation completed successfully</div>
+        </div>
+        <button class="toast-close">
+            <i class="fas fa-times"></i>
+        </button>
+    </div>
+
+    <script>
+        // Dashboard Charts
+        document.addEventListener('DOMContentLoaded', function() {
+            // Monthly Bar Chart
+            const monthlyCtx = document.getElementById('monthlyChart').getContext('2d');
+            const monthlyChart = new Chart(monthlyCtx, {
+                type: 'bar',
+                data: {
+                    labels: JSON.parse(monthlyCtx.canvas.dataset.months),
+                    datasets: [{
+                        label: 'Monthly Expenses',
+                        data: JSON.parse(monthlyCtx.canvas.dataset.data),
+                        backgroundColor: 'rgba(102, 126, 234, 0.8)',
+                        borderColor: 'rgba(102, 126, 234, 1)',
+                        borderWidth: 2,
+                        borderRadius: 8,
+                        hoverBackgroundColor: 'rgba(102, 126, 234, 1)'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return '$' + context.parsed.y.toFixed(2);
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return '$' + value;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Category Pie Chart
+            const categoryCtx = document.getElementById('categoryChart').getContext('2d');
+            const categoryChart = new Chart(categoryCtx, {
+                type: 'pie',
+                data: {
+                    labels: JSON.parse(categoryCtx.canvas.dataset.categories),
+                    datasets: [{
+                        data: JSON.parse(categoryCtx.canvas.dataset.amounts),
+                        backgroundColor: [
+                            'rgba(255, 99, 132, 0.8)',
+                            'rgba(54, 162, 235, 0.8)',
+                            'rgba(255, 206, 86, 0.8)',
+                            'rgba(75, 192, 192, 0.8)',
+                            'rgba(153, 102, 255, 0.8)',
+                            'rgba(255, 159, 64, 0.8)',
+                            'rgba(199, 199, 199, 0.8)'
+                        ],
+                        borderColor: [
+                            'rgba(255, 99, 132, 1)',
+                            'rgba(54, 162, 235, 1)',
+                            'rgba(255, 206, 86, 1)',
+                            'rgba(75, 192, 192, 1)',
+                            'rgba(153, 102, 255, 1)',
+                            'rgba(255, 159, 64, 1)',
+                            'rgba(199, 199, 199, 1)'
+                        ],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                padding: 15,
+                                font: {
+                                    size: 12
+                                }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.label || '';
+                                    const value = '$' + context.parsed.toFixed(2);
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = ((context.parsed / total) * 100).toFixed(1);
+                                    return label + ': ' + value + ' (' + percentage + '%)';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        });
+
+        // Theme Toggle
+        const themeToggle = document.getElementById('themeToggle');
+        const themeToggleMobile = document.getElementById('themeToggleMobile');
+        const themeIcon = document.getElementById('themeIcon');
+        const themeIconMobile = document.getElementById('themeIconMobile');
+        const body = document.body;
+
+        // Load saved theme
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        setTheme(savedTheme);
+
+        themeToggle.addEventListener('click', () => {
+            const currentTheme = body.classList.contains('dark-mode') ? 'dark' : 'light';
+            const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+            setTheme(newTheme);
+            localStorage.setItem('theme', newTheme);
+            showToast('Theme Changed', `Switched to ${newTheme} mode`, 'success');
+        });
+
+        themeToggleMobile.addEventListener('click', () => {
+            const currentTheme = body.classList.contains('dark-mode') ? 'dark' : 'light';
+            const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+            setTheme(newTheme);
+            localStorage.setItem('theme', newTheme);
+            showToast('Theme Changed', `Switched to ${newTheme} mode`, 'success');
+        });
+
+        function setTheme(theme) {
+            body.classList.remove('light-mode', 'dark-mode');
+            body.classList.add(`${theme}-mode`);
+            
+            // Update icons
+            const iconClass = theme === 'dark' ? 'fa-sun' : 'fa-moon';
+            themeIcon.className = `fas ${iconClass}`;
+            themeIconMobile.className = `fas ${iconClass}`;
+            
+            // Update theme toggle text
+            const themeText = document.querySelector('.theme-toggle span');
+            if (themeText) {
+                themeText.textContent = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+            }
+        }
+
+        // Sidebar Toggle
+        const sidebar = document.getElementById('sidebar');
+        const sidebarToggle = document.getElementById('sidebarToggle');
+        const mobileMenuToggle = document.getElementById('mobileMenuToggle');
+        const mainContent = document.getElementById('mainContent');
+
+        sidebarToggle.addEventListener('click', () => {
+            sidebar.classList.toggle('collapsed');
+            mainContent.classList.toggle('expanded');
+        });
+
+        mobileMenuToggle.addEventListener('click', () => {
+            sidebar.classList.toggle('mobile-open');
+        });
+
+        // Close sidebar when clicking outside on mobile
+        document.addEventListener('click', (e) => {
+            if (window.innerWidth <= 768 && 
+                !sidebar.contains(e.target) && 
+                !mobileMenuToggle.contains(e.target)) {
+                sidebar.classList.remove('mobile-open');
+            }
+        });
+
+        // Smooth Scroll to Section
+        function scrollToSection(sectionId) {
+            const section = document.getElementById(sectionId);
+            if (section) {
+                section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                
+                // Update active nav link
+                document.querySelectorAll('.nav-link').forEach(link => {
+                    link.classList.remove('active');
+                });
+                event.target.closest('.nav-link').classList.add('active');
+                
+                // Close mobile menu
+                sidebar.classList.remove('mobile-open');
+            }
+        }
+
+        // Toast Notification System
+        function showToast(title, message, type = 'success', duration = 3000) {
+            const toastContainer = document.getElementById('toastContainer');
+            const toastTemplate = document.getElementById('toastTemplate');
+            
+            const toast = toastTemplate.cloneNode(true);
+            toast.id = `toast-${Date.now()}`;
+            toast.classList.add('show', type);
+            
+            // Update content
+            const toastTitle = toast.querySelector('.toast-title');
+            const toastMessage = toast.querySelector('.toast-message');
+            const toastIcon = toast.querySelector('.toast-icon i');
+            
+            toastTitle.textContent = title;
+            toastMessage.textContent = message;
+            
+            // Update icon based on type
+            const iconClasses = {
+                success: 'fa-check-circle',
+                error: 'fa-exclamation-circle',
+                warning: 'fa-exclamation-triangle',
+                info: 'fa-info-circle'
+            };
+            
+            toastIcon.className = `fas ${iconClasses[type] || iconClasses.success}`;
+            
+            // Add close functionality
+            const closeBtn = toast.querySelector('.toast-close');
+            closeBtn.addEventListener('click', () => removeToast(toast.id));
+            
+            toastContainer.appendChild(toast);
+            
+            // Auto remove after duration
+            setTimeout(() => removeToast(toast.id), duration);
+        }
+
+        function removeToast(toastId) {
+            const toast = document.getElementById(toastId);
+            if (toast) {
+                toast.classList.add('hide');
+                setTimeout(() => toast.remove(), 300);
+            }
+        }
+
+        // Set today's date as default
+        document.getElementById('date').valueAsDate = new Date();
+
+        // Filter functionality
+        document.getElementById('filterForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            applyFilters();
+        });
+
+        // Real-time search
+        document.getElementById('searchFilter')?.addEventListener('input', function() {
+            const searchTerm = this.value.toLowerCase();
+            const rows = document.querySelectorAll('.expense-table tbody tr');
+            
+            rows.forEach(row => {
+                const description = row.cells[3].textContent.toLowerCase();
+                const category = row.cells[2].textContent.toLowerCase();
+                const matches = description.includes(searchTerm) || category.includes(searchTerm);
+                row.style.display = matches ? '' : 'none';
+            });
+        function clearFilters() {
+            document.getElementById('filterForm').reset();
+            window.location.href = window.location.pathname;
+        }
+
+        // Preserve filter values on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            
+            // Set form values from URL parameters
+            if (urlParams.get('dateFrom')) {
+                document.getElementById('dateFrom').value = urlParams.get('dateFrom');
+            }
+            if (urlParams.get('dateTo')) {
+                document.getElementById('dateTo').value = urlParams.get('dateTo');
+            }
+            if (urlParams.get('category')) {
+                document.getElementById('categoryFilter').value = urlParams.get('category');
+            }
+            if (urlParams.get('paymentMode')) {
+                document.getElementById('paymentModeFilter').value = urlParams.get('paymentMode');
+            }
+            if (urlParams.get('month')) {
+                document.getElementById('monthFilter').value = urlParams.get('month');
+            }
+            if (urlParams.get('year')) {
+                document.getElementById('yearFilter').value = urlParams.get('year');
+            }
+            if (urlParams.get('search')) {
+                document.getElementById('searchDescription').value = urlParams.get('search');
+            }
+        });
+        document.getElementById('date').valueAsDate = new Date();
+
+        // Form validation for add form
+        document.getElementById('expenseForm').addEventListener('submit', function(e) {
+            // Clear previous errors
+            document.querySelectorAll('.error-message').forEach(el => el.textContent = '');
+            
+            let isValid = true;
+            
+            // Validate amount
+            const amount = document.getElementById('amount').value;
+            if (!amount || parseFloat(amount) <= 0) {
+                document.getElementById('amountError').textContent = 'Please enter a valid amount';
+                isValid = false;
+            }
+            
+            // Validate category
+            const category = document.getElementById('category').value;
+            if (!category) {
+                document.getElementById('categoryError').textContent = 'Please select a category';
+                isValid = false;
+            }
+            
+            // Validate date
+            const date = document.getElementById('date').value;
+            if (!date) {
+                document.getElementById('dateError').textContent = 'Please select a date';
+                isValid = false;
+            }
+            
+            if (!isValid) {
+                e.preventDefault();
+            }
+        });
+
+        // View toggle functionality
+        function toggleView(viewType) {
+            const tableView = document.getElementById('tableView');
+            const cardView = document.getElementById('cardView');
+            const tableBtn = document.getElementById('tableViewBtn');
+            const cardBtn = document.getElementById('cardViewBtn');
+            
+            if (viewType === 'table') {
+                tableView.style.display = 'block';
+                cardView.style.display = 'none';
+                tableBtn.classList.add('active');
+                cardBtn.classList.remove('active');
+            } else {
+                tableView.style.display = 'none';
+                cardView.style.display = 'block';
+                tableBtn.classList.remove('active');
+                cardBtn.classList.add('active');
+            }
+        }
+
+        // View modal functionality
+        let currentViewExpenseId = null;
+
+        function openViewModal(expenseId) {
+            currentViewExpenseId = expenseId;
+            
+            // Fetch expense data from server
+            fetch(`/view/${expenseId}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        alert('Error loading expense data');
+                        return;
+                    }
+                    
+                    // Populate view modal with expense data
+                    document.getElementById('viewType').textContent = data.type;
+                    document.getElementById('viewCategory').textContent = data.category;
+                    document.getElementById('viewAmount').textContent = '$' + parseFloat(data.amount).toFixed(2);
+                    document.getElementById('viewDate').textContent = formatDate(data.date);
+                    document.getElementById('viewPaymentMode').textContent = data.payment_mode || 'Not specified';
+                    document.getElementById('viewDescription').textContent = data.description || 'No description';
+                    
+                    // Show modal
+                    document.getElementById('viewModal').style.display = 'block';
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Error loading expense data');
+                });
+        }
+
+        function closeViewModal() {
+            document.getElementById('viewModal').style.display = 'none';
+            currentViewExpenseId = null;
+        }
+
+        function editFromView() {
+            closeViewModal();
+            if (currentViewExpenseId) {
+                openEditModal(currentViewExpenseId);
+            }
+        }
+
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('en-US', { 
+                year: 'numeric', 
+                month: 'short', 
+                day: 'numeric' 
+            });
+        }
+
+        // Edit modal functionality
+        function openEditModal(expenseId) {
+            // Fetch expense data from server
+            fetch(`/edit/${expenseId}`, {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        alert('Error loading expense data');
+                        return;
+                    }
+                    
+                    // Populate form with expense data
+                    document.getElementById('editExpenseId').value = data.id;
+                    document.getElementById('editType').value = data.type;
+                    document.getElementById('editAmount').value = data.amount;
+                    document.getElementById('editCategory').value = data.category;
+                    document.getElementById('editDate').value = data.date;
+                    document.getElementById('editPaymentMode').value = data.payment_mode || '';
+                    document.getElementById('editDescription').value = data.description || '';
+                    
+                    // Show modal
+                    document.getElementById('editModal').style.display = 'block';
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Error loading expense data');
+                });
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').style.display = 'none';
+            // Clear any error messages
+            document.querySelectorAll('[id^="edit"][id$="Error"]').forEach(el => el.textContent = '');
+        }
+
+        // Form validation for edit form
+        document.getElementById('editForm').addEventListener('submit', function(e) {
+            // Clear previous errors
+            document.querySelectorAll('[id^="edit"][id$="Error"]').forEach(el => el.textContent = '');
+            
+            let isValid = true;
+            
+            // Validate amount
+            const amount = document.getElementById('editAmount').value;
+            if (!amount || parseFloat(amount) <= 0) {
+                document.getElementById('editAmountError').textContent = 'Please enter a valid amount';
+                isValid = false;
+            }
+            
+            // Validate category
+            const category = document.getElementById('editCategory').value;
+            if (!category) {
+                document.getElementById('editCategoryError').textContent = 'Please select a category';
+                isValid = false;
+            }
+            
+            // Validate date
+            const date = document.getElementById('editDate').value;
+            if (!date) {
+                document.getElementById('editDateError').textContent = 'Please select a date';
+                isValid = false;
+            }
+            
+            if (!isValid) {
+                e.preventDefault();
+                return;
+            }
+            
+            // Set form action
+            const expenseId = document.getElementById('editExpenseId').value;
+            this.action = `/edit/${expenseId}`;
+        });
+
+        // Delete expense function
+        function deleteExpense(expenseId) {
+            if (confirm('Are you sure you want to delete this expense?')) {
+                window.location.href = `/delete/${expenseId}`;
+            }
+        }
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const viewModal = document.getElementById('viewModal');
+            const editModal = document.getElementById('editModal');
+            
+            if (event.target == viewModal) {
+                closeViewModal();
+            }
+            if (event.target == editModal) {
+                closeEditModal();
+            }
+        }
+    </script>
+</body>
+</html>
